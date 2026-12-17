@@ -30,7 +30,7 @@ command from the repository root with the project environment active.
 python -m data.prepare recovered-originals/team11_final_pt2/static/data
 ```
 
-Run `python -m model` for the January 1, 2017 listing-date split and dollar
-mean absolute errors. The baseline multiplies a condo's area by its ZIP's
+Run `python -m model` for the July–December 2016 method comparison and the
+2017 evaluation, both scored in dollars of mean absolute error. The baseline multiplies a condo's area by its ZIP's
 median sale price per square foot from the training period. A ZIP first seen
 in the holdout uses the overall training median.

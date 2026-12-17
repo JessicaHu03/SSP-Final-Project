@@ -2,6 +2,7 @@ import csv
 from datetime import date
 import math
 from pathlib import Path
+from statistics import median
 import unittest
 
 import model
@@ -50,6 +51,34 @@ class PredictionTests(unittest.TestCase):
         self.assertEqual((result.train_count, result.test_count), (11, 2))
         self.assertEqual(result.baseline_mae, 75_000)
         self.assertTrue(math.isfinite(result.model_mae))
+
+    def test_residual_training_baseline_cannot_use_the_sales_own_price(self):
+        # A ZIP seen only once must have zero comparables in its own fold.
+        sales = [
+            model.Sale(date(2016, 1, 1), model.parse_features(dict(SAMPLE, zip=f"{n:05d}", sqft="1000")), price)
+            for n, price in enumerate([900_000] + [100_000] * 9)
+        ]
+        self.assertEqual(model.out_of_fold_references(sales)[0], (100.0, 0))
+
+    def test_method_selection_excludes_2017_prices_entirely(self):
+        features = model.parse_features(SAMPLE)
+        early = [model.Sale(date(2016, 6, 30), features, 170_000)] * 10
+        validation = [model.Sale(date(2016, 7, 1), features, 210_000)]
+        holdout = [model.Sale(date(2017, 1, 1), features, float("nan"))]
+        result = model.validate_methods(early + validation + holdout)
+        self.assertEqual((result.train_count, result.test_count), (10, 1))
+        self.assertAlmostEqual(result.baseline_mae, 40_000)
+        self.assertTrue(math.isfinite(result.residual_mae))
+
+    def test_displayed_breakdown_matches_local_sales_and_prediction(self):
+        sales = [sale for sale in model.load_sales() if sale.features[0] == SAMPLE["zip"]]
+        median_rate = median(s.price / s.features[model.SQFT_INDEX] for s in sales)
+        result = model.predict_breakdown(SAMPLE)
+        self.assertEqual(result.comparable_count, len(sales))
+        self.assertAlmostEqual(result.baseline, median_rate * float(SAMPLE["sqft"]))
+        self.assertAlmostEqual(result.baseline + result.adjustment, result.estimate)
+        self.assertEqual(result.estimate, model.predict_price(SAMPLE))
+        self.assertEqual(result.method, model.DEFAULT_METHOD)
 
     def test_exported_training_data_only_contains_presale_fields_and_target(self):
         training_path = Path(__file__).resolve().parents[1] / "data" / "training.csv"

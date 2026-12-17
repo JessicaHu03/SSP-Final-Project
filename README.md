@@ -16,23 +16,28 @@ Open [the local app](http://127.0.0.1:5055). Press Control-C in Terminal to stop
 
 ## Try the historical estimator
 
-Choose ZIP **02127**, 2 bedrooms, 1.5 bathrooms, 1,200 square feet of living area, a lot size of 0, one garage space, a building age of 80 years, and June as the listing month. The first estimate trains the model for the running session. The estimates on the map are the team's saved 2017 listing predictions. New estimates use a gradient boosting model retrained on 9,818 historical sales.
+Open the [two-bedroom example](http://127.0.0.1:5055/example#estimator). It shows a 1,200-square-foot condo in ZIP 02127. Change the living area or bathroom count and select **Estimate price** to compare.
 
-## Compare improvements
+The starting estimate multiplies living area by the median sale price per square foot for the selected ZIP. A gradient boosting model then adjusts the estimate using the condo features and the local sales data. The result shows the dollar adjustment and the number of sales in the ZIP. The first estimate trains the model using 9,818 historical sales for the running session. The map displays the team’s original archived estimates.
+
+## Compare the models
 
 ```sh
 .venv/bin/python -m unittest discover -s tests
 .venv/bin/python -m model
 ```
 
-The evaluation fits 5,553 listings dated before January 1, 2017 and measures dollar error on 4,265 later listings. The available date is the listing date. Some sales may have closed after the cutoff.
+Mean absolute error is the average size of a pricing error in dollars. Lower is better.
 
-| Method | Mean absolute error on later listings |
-| --- | ---: |
-| Living area × earlier median sale price per square foot in the ZIP | $101,625 |
-| Gradient boosting on eight features available at listing | $111,118 |
+| Method | July–December 2016 model selection | 2017 historical evaluation |
+| --- | ---: | ---: |
+| Original gradient boosting | $94,472 | $111,118 |
+| ZIP median price per square foot × living area | $93,119 | $101,625 |
+| ZIP estimate with a learned adjustment | **$81,659** | **$97,015** |
 
-A first experiment is to predict the **difference from the ZIP estimate** using age, bathrooms and garage spaces. Use a separate earlier time window for choosing model settings, then compare dollar error on untouched later sales. The archived price per square foot incorporates sale prices and would give the predictor information a seller did not yet have.
+The first comparison used 3,712 earlier listings for training and 1,841 later listings to choose the method. The second comparison refit on all 5,553 pre-2017 listings and evaluated 4,265 listings from 2017. The 2017 scores for the two older methods were already known. The adjusted method was selected using the 2016 results.
+
+During training, each sale’s ZIP reference comes from four folds that exclude that sale. The adjustment learns the ratio between the sale price and that reference estimate. The archived price-per-square-foot field is excluded because it incorporates the sale price. The evaluation splits by listing date. Some earlier listings may have closed after the cutoff.
 
 ## Original project
 
