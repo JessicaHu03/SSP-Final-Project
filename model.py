@@ -19,7 +19,10 @@ from sklearn.preprocessing import TargetEncoder
 
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+VALIDATION_START = date(2016, 7, 1)
 TEST_START = date(2017, 1, 1)
+# Selected on July–December 2016; python -m model reproduces that comparison.
+DEFAULT_METHOD = "residual_boosting"
 # Bounds allow studios, shared condo parcels and historic buildings. Stepped
 # fields reject fractional counts, while the two area fields allow decimals.
 NUMERIC_FIELDS = {
@@ -91,16 +94,90 @@ def fit_model(sales):
     return estimator.fit(inputs, [sale.price for sale in sales])
 
 
+@dataclass
+class ZipMarket:
+    by_zip: dict
+    overall_rate: float
+
+    @classmethod
+    def fit(cls, sales):
+        prices_per_sqft = defaultdict(list)
+        for sale in sales:
+            prices_per_sqft[sale.features[0]].append(sale.price / sale.features[SQFT_INDEX])
+        by_zip = {code: (median(prices), len(prices)) for code, prices in prices_per_sqft.items()}
+        overall = median(price for prices in prices_per_sqft.values() for price in prices)
+        return cls(by_zip, overall)
+
+    def reference(self, features):
+        return self.by_zip.get(features[0], (self.overall_rate, 0))
+
+
+def out_of_fold_references(sales):
+    """Return each sale's (comparable rate, count) from the other four folds."""
+    references = [None] * len(sales)
+    folds = KFold(n_splits=5, shuffle=True, random_state=11)
+    for train, held_out in folds.split(sales):
+        market = ZipMarket.fit(sales[i] for i in train)
+        for i in held_out:
+            references[i] = market.reference(sales[i].features)
+    return references
+
+
+def _adjustment_inputs(features, references):
+    # The rate and count summarize *other* sales used for the local baseline.
+    return [(*row[1:], rate, count) for row, (rate, count) in zip(features, references, strict=True)]
+
+
+def _baseline_prices(features, references):
+    return np.array([
+        row[SQFT_INDEX] * rate for row, (rate, _) in zip(features, references, strict=True)
+    ])
+
+
+def fit_residual_model(sales):
+    references = out_of_fold_references(sales)
+    features = [sale.features for sale in sales]
+    baseline = _baseline_prices(features, references)
+    log_ratio = np.log(np.array([sale.price for sale in sales]) / baseline)
+    return GradientBoostingRegressor(
+        n_estimators=140, learning_rate=0.04, max_depth=2, min_samples_leaf=20, random_state=11,
+    ).fit(_adjustment_inputs(features, references), log_ratio)
+
+
+def _adjusted_prices(estimator, features, references):
+    log_ratio = estimator.predict(_adjustment_inputs(features, references))
+    return _baseline_prices(features, references) * np.exp(log_ratio)
+
+
+@dataclass(frozen=True)
+class PriceBreakdown:
+    baseline: float
+    estimate: float
+    adjustment: float
+    comparable_count: int
+    method: str
+
+
 @cache
-def _demo_model():
-    return fit_model(load_sales())
+def _demo_models():
+    sales = load_sales()
+    return ZipMarket.fit(sales), fit_residual_model(sales)
 
 
-def predict_price(form_mapping):
+def predict_breakdown(form_mapping):
     features = parse_features(form_mapping)
     if features[0] not in available_zips():
         raise ValueError("Select a ZIP code covered by the historical sales.")
-    return float(_demo_model().predict(np.array([features], dtype=object))[0])
+    market, residual = _demo_models()
+    reference = market.reference(features)
+    rate, count = reference
+    baseline = rate * features[SQFT_INDEX]
+    estimate = float(_adjusted_prices(residual, [features], [reference])[0])
+    return PriceBreakdown(baseline, estimate, estimate - baseline, count, DEFAULT_METHOD)
+
+
+def predict_price(form_mapping):
+    return predict_breakdown(form_mapping).estimate
 
 
 @dataclass(frozen=True)
@@ -109,34 +186,50 @@ class Evaluation:
     test_count: int
     model_mae: float
     baseline_mae: float
+    residual_mae: float
+
+    @property
+    def best_method(self):
+        scores = {
+            "zip_baseline": self.baseline_mae,
+            "residual_boosting": self.residual_mae,
+            "original_boosting": self.model_mae,
+        }
+        return min(scores, key=scores.get)
 
 
 def evaluate(sales, cutoff=TEST_START):
-    """Compare against earlier median sale price per square foot by ZIP."""
+    """Fit all three methods on earlier listings and evaluate on later ones."""
     train = [sale for sale in sales if sale.listed < cutoff]
     test = [sale for sale in sales if sale.listed >= cutoff]
-    prices_per_sqft = defaultdict(list)
-    for sale in train:
-        prices_per_sqft[sale.features[0]].append(sale.price / sale.features[SQFT_INDEX])
-    zip_medians = {code: median(prices) for code, prices in prices_per_sqft.items()}
-    overall = median(price for prices in prices_per_sqft.values() for price in prices)
-    baseline = [
-        zip_medians.get(sale.features[0], overall) * sale.features[SQFT_INDEX]
-        for sale in test
-    ]
-    inputs = np.array([sale.features for sale in test], dtype=object)
-    predictions = fit_model(train).predict(inputs)
+    features = [sale.features for sale in test]
+    market = ZipMarket.fit(train)
+    references = [market.reference(row) for row in features]
+    baseline = _baseline_prices(features, references)
+    adjusted = _adjusted_prices(fit_residual_model(train), features, references)
+    predictions = fit_model(train).predict(np.array(features, dtype=object))
     actual = [sale.price for sale in test]
     return Evaluation(
         len(train), len(test), mean_absolute_error(actual, predictions),
-        mean_absolute_error(actual, baseline),
+        mean_absolute_error(actual, baseline), mean_absolute_error(actual, adjusted),
     )
 
 
+def validate_methods(sales):
+    before_holdout = [sale for sale in sales if sale.listed < TEST_START]
+    return evaluate(before_holdout, cutoff=VALIDATION_START)
+
+
+def _print_scores(label, result):
+    print(f"{label}: {result.train_count:,} training, {result.test_count:,} evaluation listings")
+    print(f"Original gradient boosting MAE: ${result.model_mae:,.2f}")
+    print(f"ZIP median price per square foot MAE: ${result.baseline_mae:,.2f}")
+    print(f"ZIP baseline with learned adjustment MAE: ${result.residual_mae:,.2f}")
+
+
 if __name__ == "__main__":
-    result = evaluate(load_sales())
-    print(f"Split by listing date, first holdout day {TEST_START}")
-    print(f"Earlier listings for training: {result.train_count:,}")
-    print(f"Later listings for evaluation: {result.test_count:,}")
-    print(f"Gradient boosting MAE: ${result.model_mae:,.2f}")
-    print(f"ZIP median price per square foot baseline MAE: ${result.baseline_mae:,.2f}")
+    sales = load_sales()
+    validation = validate_methods(sales)
+    _print_scores(f"Selection by listing date, July–December {VALIDATION_START.year}", validation)
+    print(f"Selected by validation MAE: {validation.best_method}")
+    _print_scores(f"Historical holdout by listing date, from {TEST_START}", evaluate(sales))

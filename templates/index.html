@@ -47,11 +47,21 @@
     <h2 id="estimator-heading">Price estimator</h2>
     <p class="helper">Estimate a condo’s sale price using sales listed from 2012 to 2017.</p>
     {% if error %}<p class="error" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
-    {% if label %}
-      <p class="estimate-result" role="status" tabindex="-1" autofocus>Estimated historical sale price <strong>{{ label }}</strong></p>
+    {% if result %}
+      <div class="estimate-result" role="status" tabindex="-1" autofocus>
+        <dl class="estimate-amounts">
+          <div><dt>ZIP-based starting estimate</dt><dd><output id="zip-estimate">${{ '{:,.0f}'.format(result.baseline) }}</output></dd></div>
+          <div><dt>Estimated historical sale price</dt><dd><output id="sale-estimate">${{ '{:,.0f}'.format(result.estimate) }}</output></dd></div>
+        </dl>
+        <p>The starting estimate uses {{ result.comparable_count }} historical sales in ZIP {{ (defaults or request.form).get('zip') }} and the living area you entered.
+          The model adjusted it {{ 'up' if result.adjustment >= 0 else 'down' }} by ${{ '{:,.0f}'.format(result.adjustment|abs) }} using the condo’s features.
+        </p>
+      </div>
+    {% else %}
+      <p><a href="{{ url_for('example', _anchor='estimator') }}">Try a two-bedroom condo in ZIP 02127</a></p>
     {% endif %}
     {% set values = request.form if request.method == 'POST' else defaults|default({}) %}
-    <form method="post" action="{{ url_for('predict') }}" class="estimate-form">
+    <form method="post" action="{{ url_for('predict', _anchor='estimator') }}" class="estimate-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>ZIP code
         <select name="zip" required>

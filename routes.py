@@ -11,7 +11,13 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from model import available_zips, predict_price
+from model import available_zips, predict_breakdown
+
+
+EXAMPLE_CONDO = {
+    "zip": "02127", "beds": "2", "baths": "1.5", "sqft": "1200",
+    "lotsize": "0", "garage": "1", "age": "80", "listmonth": "6",
+}
 
 
 def create_app(instance_dir=None):
@@ -72,13 +78,17 @@ def create_app(instance_dir=None):
     def index():
         return home()
 
+    @app.get("/example")
+    def example():
+        return home(result=predict_breakdown(EXAMPLE_CONDO), defaults=EXAMPLE_CONDO)
+
     @app.post("/predict")
     def predict():
         try:
-            price = predict_price(request.form)
+            result = predict_breakdown(request.form)
         except ValueError as exc:
             return home(error=str(exc)), 400
-        return home(label=f"${price:,.0f}")
+        return home(result=result)
 
     @app.route("/signup", methods=["GET", "POST"])
     def signup():
