@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% block title %}Condo details · MLS {{ condo.mlsnum }}{% endblock %}
+{% block content %}
+  <header class="page-intro">
+    <a href="{{ url_for('index') }}">← All listings</a>
+    <h1>Condo details</h1>
+    <p>MLS {{ condo.mlsnum }}</p>
+  </header>
+  <section class="panel detail-panel">
+    <dl class="facts">
+      <div><dt>Listing price</dt><dd>${{ '{:,.0f}'.format(condo.list_price) }}</dd></div>
+      <div><dt>Archived predicted price</dt><dd>${{ '{:,.0f}'.format(condo.predicted_price) }}</dd></div>
+      <div><dt>Bedrooms</dt><dd>{{ '%g'|format(condo.beds) }}</dd></div>
+      <div><dt>Bathrooms</dt><dd>{{ '%g'|format(condo.baths) }}</dd></div>
+      <div><dt>Living area</dt><dd>{{ '{:,.0f}'.format(condo.sqft) }} sq ft</dd></div>
+      <div><dt>Archived price per sq ft</dt><dd>${{ '{:,.2f}'.format(condo.ppsf) }}</dd></div>
+    </dl>
+    {% if session.get('username') %}
+      <form method="post" action="{{ url_for('unlike_info' if followed else 'like', mlsnum=condo.mlsnum) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="{{ 'secondary' if followed else 'primary' }}">{{ 'Remove from favorites' if followed else 'Save to favorites' }}</button>
+      </form>
+    {% else %}
+      <p class="helper"><a href="{{ url_for('login') }}">Log in</a> to save this condo to your favorites.</p>
+    {% endif %}
+  </section>
+{% endblock %}

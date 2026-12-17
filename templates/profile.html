@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% block title %}Favorites{% endblock %}
+{% block content %}
+  <header class="page-intro">
+    <a href="{{ url_for('index') }}">← All listings</a>
+    <h1>{{ session.username }}’s favorites</h1>
+  </header>
+  {% if condos %}
+    <ul class="favorites">
+      {% for c in condos %}
+        <li class="panel favorite">
+          <div>
+            <h2><a href="{{ url_for('info', mlsnum=c.mlsnum) }}">MLS {{ c.mlsnum }}</a></h2>
+            <p>{{ '%g'|format(c.beds) }} beds · {{ '%g'|format(c.baths) }} baths · {{ '{:,.0f}'.format(c.sqft) }} sq ft</p>
+            <strong>${{ '{:,.0f}'.format(c.list_price) }}</strong>
+          </div>
+          <form method="post" action="{{ url_for('unlike_prof', mlsnum=c.mlsnum) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="secondary" type="submit" aria-label="Remove MLS {{ c.mlsnum }} from favorites">Remove</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="panel">Your favorites are empty. <a href="{{ url_for('index') }}">Explore listings</a> to save a condo.</p>
+  {% endif %}
+{% endblock %}

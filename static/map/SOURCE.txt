@@ -1,0 +1,6 @@
+counties.geojson contains the six New England states' county boundaries from
+US Atlas 3.0.1, counties-10m.json, converted to GeoJSON and rounded to four
+decimal places. US Atlas distributes the US Census Bureau's 2017 cartographic
+boundary shapefiles. The US Atlas license is included in LICENSE.
+https://github.com/topojson/us-atlas/tree/v3.0.1
+https://www.census.gov/geographies/mapping-files/time-series/geo/carto-boundary-file.html

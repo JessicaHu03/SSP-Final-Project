@@ -1,10 +1,84 @@
 {% extends "layout.html" %}
+{% block assets %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet-1.9.4/leaflet.css') }}">
+  <script defer src="{{ url_for('static', filename='vendor/d3-7.9.0/d3.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='vendor/leaflet-1.9.4/leaflet.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
 {% block content %}
-  </main>
-      <div class="section-content">
-      	<h2>{{prediction}}</h2>
+  <header class="page-intro">
+    <h1>Boston Area Condos</h1>
+    <p>Explore 2017 condo listings and the price predictions Team 11 archived for its 2019 project.</p>
+  </header>
+  <div id="dashboard" class="dashboard"
+       data-listings="{{ url_for('load_data') }}"
+       data-boundaries="{{ url_for('static', filename='map/counties.geojson') }}"
+       data-details="{{ url_for('info', mlsnum=0) }}">
+    <section class="panel map-panel" aria-labelledby="map-heading">
+      <div class="panel-heading">
+        <h2 id="map-heading">Listing locations</h2>
+        <span id="station-count" class="count" role="status">Loading…</span>
       </div>
-  </main>
-
-
+      <div id="station-map" aria-label="Condo listing locations in Massachusetts"></div>
+      <p class="helper">Select a marker to see the listings at that location.</p>
+    </section>
+    <div class="chart-panels">
+      <section class="panel" aria-labelledby="bed-heading">
+        <h2 id="bed-heading">Listings by bedroom count</h2>
+        <p class="helper">Select a bedroom count to filter the price chart.</p>
+        <div class="bedroom-chart">
+          <svg id="donutChart" viewBox="0 0 180 180" aria-label="Bedroom count distribution"></svg>
+          <div id="bedroom-filters" aria-label="Filter price chart by bedrooms"></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="price-heading">
+        <div class="panel-heading">
+          <h2 id="price-heading">Asking vs. predicted price</h2>
+          <button id="clear-filter" type="button" class="text-button" hidden>Show all</button>
+        </div>
+        <p id="scatter-caption" class="helper" aria-live="polite"></p>
+        <svg id="scatterChart" viewBox="0 0 440 250" aria-label="Asking price against archived predicted price, in dollars"></svg>
+      </section>
+    </div>
+  </div>
+  <noscript><p class="notice">Enable JavaScript to explore the charts and listing map.</p></noscript>
+  <p id="chart-error" class="notice" role="alert" hidden></p>
+  <section id="estimator" class="panel estimate-panel" aria-labelledby="estimator-heading">
+    <h2 id="estimator-heading">Price estimator</h2>
+    <p class="helper">Estimate a condo’s sale price using sales listed from 2012 to 2017.</p>
+    {% if error %}<p class="error" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+    {% if label %}
+      <p class="estimate-result" role="status" tabindex="-1" autofocus>Estimated historical sale price <strong>{{ label }}</strong></p>
+    {% endif %}
+    {% set values = request.form if request.method == 'POST' else defaults|default({}) %}
+    <form method="post" action="{{ url_for('predict') }}" class="estimate-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>ZIP code
+        <select name="zip" required>
+          <option value="">Select ZIP</option>
+          {% for zip in zips %}
+            <option value="{{ zip }}"{% if zip == values.get('zip') %} selected{% endif %}>{{ zip }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% for name, caption, step, minimum, maximum in [
+        ('beds', 'Bedrooms', '1', 0, 10), ('baths', 'Bathrooms', '0.5', 0.5, 10),
+        ('sqft', 'Living area (sq ft)', 'any', 1, 10000), ('lotsize', 'Lot size (sq ft)', 'any', 0, 100000000),
+        ('garage', 'Garage spaces', '1', 0, 10), ('age', 'Age (years)', '1', 0, 400)
+      ] %}
+        <label>{{ caption }}
+          <input type="number" name="{{ name }}" min="{{ minimum }}" max="{{ maximum }}" step="{{ step }}" value="{{ values.get(name, '') }}" required>
+        </label>
+      {% endfor %}
+      <label>Listing month
+        <select name="listmonth" required>
+          <option value="">Select month</option>
+          {% for month in ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
+            <option value="{{ loop.index }}"{% if loop.index|string == values.get('listmonth')|string %} selected{% endif %}>{{ month }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="primary">Estimate price</button>
+    </form>
+  </section>
 {% endblock %}

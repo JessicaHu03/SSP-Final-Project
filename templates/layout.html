@@ -1,13 +1,35 @@
-<html>
-  <body>
-  	<header>
-  		<div class="container">
-  			<h1 class="title">Hello World</h1>
-  		</div>
-  	</header>
-
-  	{% block content %}
-  	{% endblock %}
-  </body>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Boston Area Condos{% endblock %} · Team 11 Real Estate App</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block assets %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <nav class="wrap nav" aria-label="Main navigation">
+      <a class="site-name" href="{{ url_for('index') }}">Team 11 Real Estate App</a>
+      <a href="{{ url_for('index', _anchor='estimator') }}">Price estimator</a>
+      {% if session.get('username') %}
+        <a href="{{ url_for('profile', username=session.username) }}">Favorites</a>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="nav-button" type="submit">Log out</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('login') }}">Log in</a>
+        <a class="nav-button" href="{{ url_for('signup') }}">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main id="content" class="wrap">
+    {% for message in get_flashed_messages() %}
+      <p class="notice" role="status">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
 </html>
- 
